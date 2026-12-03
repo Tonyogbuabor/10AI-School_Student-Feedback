@@ -185,6 +185,7 @@ export function FeedbackForm() {
 
     const payload: FeedbackSubmissionPayload = {
       requestId: generateRequestId(),
+      token: routingMetadata.routingToken,
       routingToken: routingMetadata.routingToken,
       metadata: {
         program: routingMetadata.program,

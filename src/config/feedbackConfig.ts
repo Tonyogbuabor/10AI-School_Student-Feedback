@@ -12,25 +12,22 @@
 
 export const APPS_SCRIPT_CONFIG = {
   /**
-   * Google Apps Script Web App endpoint URL.
-   * Replace the placeholder string below with your live `/exec` Web App URL,
-   * or set VITE_APPS_SCRIPT_URL in your environment variables.
+   * Deployed Google Apps Script Web App endpoint URL.
    */
   WEB_APP_URL:
-    (import.meta.env.VITE_APPS_SCRIPT_URL as string | undefined)?.trim() ||
-    "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL",
+    "https://script.google.com/macros/s/AKfycbyAztUjwm-CXoEKyppHjlylm3P7jI2IE-NZwT1We6hkk3CiHxgpjkbJNTULNoH6HGBa/exec",
 
   /**
    * Maximum time (in milliseconds) to wait for Apps Script confirmation
    * before treating the submission as timed out.
    */
-  SUBMISSION_TIMEOUT_MS: 25000,
+  SUBMISSION_TIMEOUT_MS: 30000,
 
   /**
    * Grace window (in milliseconds) after the hidden iframe finishes loading
    * for nested Apps Script HtmlService frames to emit their postMessage.
    */
-  POST_LOAD_GRACE_MS: 7000,
+  POST_LOAD_GRACE_MS: 10000,
 
   /**
    * Expected source identifier emitted by the Apps Script HtmlService response.

@@ -17,8 +17,8 @@ export class SubmissionError extends Error {
 }
 
 export function isAppsScriptConfigured(): boolean {
-  const url = APPS_SCRIPT_CONFIG.WEB_APP_URL;
-  if (!url || url === "YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL") {
+  const url = APPS_SCRIPT_CONFIG.WEB_APP_URL.trim();
+  if (!url) {
     return false;
   }
   try {
@@ -59,6 +59,29 @@ export function generateRequestId(): string {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+function extractOutcomeFromMessage(
+  data: AppsScriptResponseMessage
+): {status: "success" | "error"; message?: string} | null {
+  if (data.status === "success" || data.result === "success" || data.ok === true || data.success === true) {
+    return {status: "success", message: data.message};
+  }
+
+  if (
+    data.status === "error" ||
+    data.result === "error" ||
+    data.ok === false ||
+    data.success === false ||
+    (typeof data.error === "string" && data.error.trim().length > 0)
+  ) {
+    return {
+      status: "error",
+      message: data.message || data.error,
+    };
+  }
+
+  return null;
+}
+
 /**
  * Submits the feedback payload as a JSON string inside an HTML form field
  * named `payload`, targeting a hidden iframe. Resolves ONLY when the Apps
@@ -70,12 +93,13 @@ export function submitFeedbackViaHiddenIframe(
   if (!isAppsScriptConfigured()) {
     return Promise.reject(
       new SubmissionError(
-        "The feedback endpoint URL is not configured yet. Please set APPS_SCRIPT_CONFIG.WEB_APP_URL in src/config/feedbackConfig.ts."
+        "The feedback endpoint URL is invalid or missing. Please verify APPS_SCRIPT_CONFIG.WEB_APP_URL in src/config/feedbackConfig.ts."
       )
     );
   }
 
-  if (!payload.routingToken || payload.routingToken.trim().length === 0) {
+  const token = (payload.routingToken || payload.token || "").trim();
+  if (!token) {
     return Promise.reject(
       new SubmissionError(
         "This page is missing a facilitator session link token. Please open the exact feedback URL shared for your class."
@@ -83,11 +107,12 @@ export function submitFeedbackViaHiddenIframe(
     );
   }
 
-  const endpointUrl = APPS_SCRIPT_CONFIG.WEB_APP_URL;
+  const endpointUrl = APPS_SCRIPT_CONFIG.WEB_APP_URL.trim();
 
   return new Promise<SubmissionResult>((resolve, reject) => {
     const frameName = `tenai_gas_frame_${payload.requestId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
     let settled = false;
+    let formSubmitted = false;
     let overallTimer: number | undefined;
     let postLoadTimer: number | undefined;
 
@@ -164,44 +189,47 @@ export function submitFeedbackViaHiddenIframe(
         data = event.data as AppsScriptResponseMessage;
       }
 
-      if (!data || data.source !== APPS_SCRIPT_CONFIG.RESPONSE_SOURCE_ID) {
+      if (!data) {
         return;
+      }
+
+      if (
+        data.source &&
+        data.source !== APPS_SCRIPT_CONFIG.RESPONSE_SOURCE_ID
+      ) {
+        // Still allow messages from verified Apps Script origins if they
+        // carry a valid status/result without a conflicting foreign source.
+        const originHost = new URL(event.origin).hostname.toLowerCase();
+        const isGoogleAppsScriptHost =
+          originHost === "script.google.com" ||
+          originHost.endsWith(".googleusercontent.com");
+        if (!isGoogleAppsScriptHost) {
+          return;
+        }
       }
 
       if (data.requestId && data.requestId !== payload.requestId) {
         return;
       }
 
-      if (data.status === "success") {
+      const outcome = extractOutcomeFromMessage(data);
+      if (!outcome) {
+        return;
+      }
+
+      if (outcome.status === "success") {
         settleSuccess(
-          data.message || "Feedback recorded successfully by backend."
+          outcome.message || "Feedback recorded successfully by backend."
         );
-      } else if (data.status === "error") {
+      } else {
         settleError(
-          data.message ||
+          outcome.message ||
             "The server could not save your feedback. Please check your link and try again."
         );
       }
     };
 
     window.addEventListener("message", handleWindowMessage);
-
-    iframe.addEventListener("load", () => {
-      if (settled) return;
-      // Google Apps Script HtmlService loads user scripts inside nested
-      // sandbox iframes shortly after the outer iframe load event fires.
-      postLoadTimer = window.setTimeout(() => {
-        settleError(
-          "We could not confirm your submission from the server. Please verify the feedback link and try again."
-        );
-      }, APPS_SCRIPT_CONFIG.POST_LOAD_GRACE_MS);
-    });
-
-    iframe.addEventListener("error", () => {
-      settleError(
-        "Unable to reach the feedback server. Please check your internet connection and try again."
-      );
-    });
 
     overallTimer = window.setTimeout(() => {
       settleError(
@@ -212,7 +240,31 @@ export function submitFeedbackViaHiddenIframe(
     document.body.appendChild(iframe);
     document.body.appendChild(form);
 
+    // Attach load/error handlers after appendChild so initial about:blank
+    // insertion does not trigger the post-submission grace timer prematurely.
+    iframe.addEventListener("load", () => {
+      if (settled || !formSubmitted) return;
+      if (postLoadTimer !== undefined) {
+        window.clearTimeout(postLoadTimer);
+      }
+      // Google Apps Script HtmlService loads user scripts inside nested
+      // sandbox iframes shortly after the outer iframe load event fires.
+      postLoadTimer = window.setTimeout(() => {
+        settleError(
+          "We could not confirm your submission from the server. Please verify the Apps Script deployment and try again."
+        );
+      }, APPS_SCRIPT_CONFIG.POST_LOAD_GRACE_MS);
+    });
+
+    iframe.addEventListener("error", () => {
+      if (!formSubmitted) return;
+      settleError(
+        "Unable to reach the feedback server. Please check your internet connection and try again."
+      );
+    });
+
     try {
+      formSubmitted = true;
       form.submit();
     } catch {
       settleError(

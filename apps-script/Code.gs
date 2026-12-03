@@ -23,37 +23,37 @@ var RESPONSE_SOURCE_ID = "10ai-feedback-apps-script";
  * or program) pointing to the appropriate worksheet tab.
  */
 var FACILITATOR_ROUTES = {
-  "tok_anthony_01": {
+  "a7d91f83b2c64e01a5f9d782c3e6b410": {
     facilitator: "Anthony",
     program: "AI Engineering",
     cohort: "Current Cohort",
     worksheetName: "Anthony"
   },
-  "tok_pius_02": {
+  "b8e21a94c3d75f02b6a0e893d4f7c521": {
     facilitator: "Pius",
     program: "AI Engineering",
     cohort: "Current Cohort",
     worksheetName: "Pius"
   },
-  "tok_caleb_03": {
+  "c9f32b05d4e86a13c7b1f904e5a8d632": {
     facilitator: "Caleb",
     program: "AI Engineering",
     cohort: "Current Cohort",
     worksheetName: "Caleb"
   },
-  "tok_alim_04": {
+  "d0a43c16e5f97b24d8c2a015f6b9e743": {
     facilitator: "Alim",
     program: "AI Engineering",
     cohort: "Current Cohort",
     worksheetName: "Alim"
   },
-  "tok_mercy_05": {
+  "e1b54d27f6a08c35e9d3b12607cafe4": {
     facilitator: "Mercy",
     program: "AI Engineering",
     cohort: "Current Cohort",
     worksheetName: "Mercy"
   },
-  "tok_gbotemi_06": {
+  "f2c65e38a7b19d46f0e4c23718dbaf5": {
     facilitator: "Gbotemi",
     program: "AI Engineering",
     cohort: "Current Cohort",
@@ -94,8 +94,8 @@ function doPost(e) {
     var payload = JSON.parse(e.parameter.payload);
     requestId = payload && payload.requestId ? String(payload.requestId) : "";
 
-    var token =
-      payload && payload.routingToken ? String(payload.routingToken).trim() : "";
+    var rawToken = payload && (payload.routingToken || payload.token);
+    var token = rawToken ? String(rawToken).trim() : "";
     if (!token || !Object.prototype.hasOwnProperty.call(FACILITATOR_ROUTES, token)) {
       return buildIframeResponse(
         requestId,

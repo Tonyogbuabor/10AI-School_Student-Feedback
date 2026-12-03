@@ -32,6 +32,7 @@ export interface RoutingMetadata {
 
 export interface FeedbackSubmissionPayload {
   requestId: string;
+  token: string;
   routingToken: string;
   metadata: {
     program: string | null;
@@ -54,5 +55,9 @@ export interface AppsScriptResponseMessage {
   source?: string;
   requestId?: string;
   status?: "success" | "error";
+  result?: "success" | "error";
+  ok?: boolean;
+  success?: boolean;
+  error?: string;
   message?: string;
 }

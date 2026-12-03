@@ -20,9 +20,21 @@ function pickFirstParam(
  * the student's session and submission lifecycle.
  */
 export function extractRoutingMetadataFromUrl(
-  search: string = typeof window !== "undefined" ? window.location.search : ""
+  search: string = typeof window !== "undefined" ? window.location.search : "",
+  hash: string = typeof window !== "undefined" ? window.location.hash : ""
 ): RoutingMetadata {
   const params = new URLSearchParams(search);
+
+  // Also inspect hash query params (e.g. `/#/?token=...`) if search is empty
+  if (!pickFirstParam(params, URL_ROUTING_CONFIG.TOKEN_PARAM_KEYS) && hash.includes("?")) {
+    const hashQuery = hash.slice(hash.indexOf("?"));
+    const hashParams = new URLSearchParams(hashQuery);
+    hashParams.forEach((val, key) => {
+      if (!params.has(key)) {
+        params.set(key, val);
+      }
+    });
+  }
 
   const routingToken =
     pickFirstParam(params, URL_ROUTING_CONFIG.TOKEN_PARAM_KEYS) ?? "";
