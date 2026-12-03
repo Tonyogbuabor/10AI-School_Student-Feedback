@@ -15,7 +15,7 @@ export const APPS_SCRIPT_CONFIG = {
    * Deployed Google Apps Script Web App endpoint URL.
    */
   WEB_APP_URL:
-    "https://script.google.com/macros/s/AKfycbyAztUjwm-CXoEKyppHjlylm3P7jI2IE-NZwT1We6hkk3CiHxgpjkbJNTULNoH6HGBa/exec",
+    "https://script.google.com/macros/s/AKfycbzCNP_4tQ3FRTltI8qL2i0rOyRqdsHbsHr76TvBmluu9nDUxB3_6_jrsx4WR_aBJcwt/exec",
 
   /**
    * Maximum time (in milliseconds) to wait for Apps Script confirmation

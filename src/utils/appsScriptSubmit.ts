@@ -5,7 +5,7 @@ import type {
 } from "../types/feedback";
 
 export interface SubmissionResult {
-  status: "success";
+  ok: true;
   message: string;
 }
 
@@ -52,6 +52,38 @@ function isAllowedResponseOrigin(origin: string, endpointUrl: string): boolean {
   }
 }
 
+/**
+ * Verifies that the postMessage event originated from the submission iframe
+ * (`event.source === iframe.contentWindow`) or one of Google Apps Script's
+ * nested sandbox child frames inside that submission iframe.
+ */
+function isEventFromSubmissionIframe(
+  source: MessageEventSource | null,
+  iframeWindow: Window | null
+): boolean {
+  if (!source || !iframeWindow) {
+    return false;
+  }
+  if (source === iframeWindow) {
+    return true;
+  }
+  try {
+    let current = source as Window;
+    for (let depth = 0; depth < 6; depth += 1) {
+      if (current === iframeWindow) {
+        return true;
+      }
+      if (!current.parent || current.parent === current) {
+        break;
+      }
+      current = current.parent;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function generateRequestId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
@@ -59,33 +91,10 @@ export function generateRequestId(): string {
   return `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function extractOutcomeFromMessage(
-  data: AppsScriptResponseMessage
-): {status: "success" | "error"; message?: string} | null {
-  if (data.status === "success" || data.result === "success" || data.ok === true || data.success === true) {
-    return {status: "success", message: data.message};
-  }
-
-  if (
-    data.status === "error" ||
-    data.result === "error" ||
-    data.ok === false ||
-    data.success === false ||
-    (typeof data.error === "string" && data.error.trim().length > 0)
-  ) {
-    return {
-      status: "error",
-      message: data.message || data.error,
-    };
-  }
-
-  return null;
-}
-
 /**
  * Submits the feedback payload as a JSON string inside an HTML form field
  * named `payload`, targeting a hidden iframe. Resolves ONLY when the Apps
- * Script backend posts an explicit confirmation message back via postMessage.
+ * Script backend sends a postMessage from the submission iframe with `ok: true`.
  */
 export function submitFeedbackViaHiddenIframe(
   payload: FeedbackSubmissionPayload
@@ -98,7 +107,7 @@ export function submitFeedbackViaHiddenIframe(
     );
   }
 
-  const token = (payload.routingToken || payload.token || "").trim();
+  const token = payload.token.trim();
   if (!token) {
     return Promise.reject(
       new SubmissionError(
@@ -163,7 +172,7 @@ export function submitFeedbackViaHiddenIframe(
       if (settled) return;
       settled = true;
       cleanup();
-      resolve({status: "success", message});
+      resolve({ok: true, message});
     };
 
     const settleError = (message: string) => {
@@ -174,6 +183,10 @@ export function submitFeedbackViaHiddenIframe(
     };
 
     const handleWindowMessage = (event: MessageEvent) => {
+      if (!isEventFromSubmissionIframe(event.source, iframe.contentWindow)) {
+        return;
+      }
+
       if (!isAllowedResponseOrigin(event.origin, endpointUrl)) {
         return;
       }
@@ -193,38 +206,23 @@ export function submitFeedbackViaHiddenIframe(
         return;
       }
 
-      if (
-        data.source &&
-        data.source !== APPS_SCRIPT_CONFIG.RESPONSE_SOURCE_ID
-      ) {
-        // Still allow messages from verified Apps Script origins if they
-        // carry a valid status/result without a conflicting foreign source.
-        const originHost = new URL(event.origin).hostname.toLowerCase();
-        const isGoogleAppsScriptHost =
-          originHost === "script.google.com" ||
-          originHost.endsWith(".googleusercontent.com");
-        if (!isGoogleAppsScriptHost) {
-          return;
-        }
-      }
-
       if (data.requestId && data.requestId !== payload.requestId) {
         return;
       }
 
-      const outcome = extractOutcomeFromMessage(data);
-      if (!outcome) {
+      if (typeof data.ok !== "boolean") {
         return;
       }
 
-      if (outcome.status === "success") {
+      if (data.ok === true) {
         settleSuccess(
-          outcome.message || "Feedback recorded successfully by backend."
+          data.message || "Feedback recorded successfully by backend."
         );
       } else {
         settleError(
-          outcome.message ||
-            "The server could not save your feedback. Please check your link and try again."
+          data.message ||
+            data.error ||
+            "The server could not save your feedback. Please try again."
         );
       }
     };
@@ -247,8 +245,6 @@ export function submitFeedbackViaHiddenIframe(
       if (postLoadTimer !== undefined) {
         window.clearTimeout(postLoadTimer);
       }
-      // Google Apps Script HtmlService loads user scripts inside nested
-      // sandbox iframes shortly after the outer iframe load event fires.
       postLoadTimer = window.setTimeout(() => {
         settleError(
           "We could not confirm your submission from the server. Please verify the Apps Script deployment and try again."

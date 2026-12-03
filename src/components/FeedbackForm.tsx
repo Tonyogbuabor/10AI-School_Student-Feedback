@@ -186,7 +186,6 @@ export function FeedbackForm() {
     const payload: FeedbackSubmissionPayload = {
       requestId: generateRequestId(),
       token: routingMetadata.routingToken,
-      routingToken: routingMetadata.routingToken,
       metadata: {
         program: routingMetadata.program,
         cohort: routingMetadata.cohort,
@@ -197,13 +196,13 @@ export function FeedbackForm() {
         FeedbackFormValues["classExperience"],
         ""
       >,
-      facilitatorDeliveryRating: values.facilitatorDeliveryRating as number,
-      facilitatorEngagementRating: values.facilitatorEngagementRating as number,
+      deliveryRating: values.facilitatorDeliveryRating as number,
+      engagementRating: values.facilitatorEngagementRating as number,
       learningConfidence: values.learningConfidence as Exclude<
         FeedbackFormValues["learningConfidence"],
         ""
       >,
-      learningApplication: values.learningApplication as Exclude<
+      applicationOfLearning: values.learningApplication as Exclude<
         FeedbackFormValues["learningApplication"],
         ""
       >,

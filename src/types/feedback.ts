@@ -33,7 +33,6 @@ export interface RoutingMetadata {
 export interface FeedbackSubmissionPayload {
   requestId: string;
   token: string;
-  routingToken: string;
   metadata: {
     program: string | null;
     cohort: string | null;
@@ -41,10 +40,10 @@ export interface FeedbackSubmissionPayload {
     referrerQueryParams: Record<string, string>;
   };
   classExperience: ClassExperienceOption;
-  facilitatorDeliveryRating: number;
-  facilitatorEngagementRating: number;
+  deliveryRating: number;
+  engagementRating: number;
   learningConfidence: TriStateOption;
-  learningApplication: TriStateOption;
+  applicationOfLearning: TriStateOption;
   honestFeedback: string;
   suggestedImprovements: string;
   studentEmail: string;
@@ -52,12 +51,10 @@ export interface FeedbackSubmissionPayload {
 }
 
 export interface AppsScriptResponseMessage {
+  type?: string;
   source?: string;
   requestId?: string;
-  status?: "success" | "error";
-  result?: "success" | "error";
   ok?: boolean;
-  success?: boolean;
-  error?: string;
   message?: string;
+  error?: string;
 }

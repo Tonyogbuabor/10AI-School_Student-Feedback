@@ -9,19 +9,10 @@
  * 3. Resolve facilitator, program, cohort, and destination worksheet tab.
  * 4. Validate all required feedback fields and append a row safely using LockService.
  * 5. Return an HtmlService response (XFrameOptionsMode.ALLOWALL) that sends
- *    a postMessage confirmation back to the parent web app.
+ *    a postMessage confirmation ({ type: "feedback-submit", ok: true|false, message })
+ *    up through all ancestor frames to the parent web app.
  */
 
-var RESPONSE_SOURCE_ID = "10ai-feedback-apps-script";
-
-/**
- * Map unique opaque facilitator routing tokens to their destination worksheet
- * and class metadata. Replace the sample token strings with your own private
- * random tokens before sharing links with students.
- *
- * You may also add multiple tokens per facilitator (for example, one per cohort
- * or program) pointing to the appropriate worksheet tab.
- */
 var FACILITATOR_ROUTES = {
   "a7d91f83b2c64e01a5f9d782c3e6b410": {
     facilitator: "Anthony",
@@ -86,7 +77,7 @@ function doPost(e) {
     if (!e || !e.parameter || !e.parameter.payload) {
       return buildIframeResponse(
         requestId,
-        "error",
+        false,
         "Missing feedback payload in submission request."
       );
     }
@@ -94,19 +85,19 @@ function doPost(e) {
     var payload = JSON.parse(e.parameter.payload);
     requestId = payload && payload.requestId ? String(payload.requestId) : "";
 
-    var rawToken = payload && (payload.routingToken || payload.token);
+    var rawToken = payload && (payload.token || payload.routingToken);
     var token = rawToken ? String(rawToken).trim() : "";
     if (!token || !Object.prototype.hasOwnProperty.call(FACILITATOR_ROUTES, token)) {
       return buildIframeResponse(
         requestId,
-        "error",
-        "Invalid or unrecognized facilitator routing token. Please use the exact link shared for your class."
+        false,
+        "Invalid or missing facilitator token."
       );
     }
 
     var validationError = validatePayload(payload);
     if (validationError) {
-      return buildIframeResponse(requestId, "error", validationError);
+      return buildIframeResponse(requestId, false, validationError);
     }
 
     var route = FACILITATOR_ROUTES[token];
@@ -150,10 +141,10 @@ function doPost(e) {
         session,
         token,
         payload.classExperience,
-        Number(payload.facilitatorDeliveryRating),
-        Number(payload.facilitatorEngagementRating),
+        Number(payload.deliveryRating),
+        Number(payload.engagementRating),
         payload.learningConfidence,
-        payload.learningApplication,
+        payload.applicationOfLearning,
         payload.honestFeedback,
         payload.suggestedImprovements,
         payload.studentEmail
@@ -164,13 +155,13 @@ function doPost(e) {
 
     return buildIframeResponse(
       requestId,
-      "success",
+      true,
       "Your feedback has been recorded successfully."
     );
   } catch (err) {
     return buildIframeResponse(
       requestId,
-      "error",
+      false,
       "Server error while recording feedback: " + (err && err.message ? err.message : String(err))
     );
   }
@@ -181,48 +172,48 @@ function validatePayload(payload) {
   var allowedTriState = ["Yes", "No", "Maybe"];
 
   if (allowedExperience.indexOf(payload.classExperience) === -1) {
-    return "Invalid class experience rating.";
+    return "Missing or invalid required response: classExperience";
   }
 
-  var delivery = Number(payload.facilitatorDeliveryRating);
+  var delivery = Number(payload.deliveryRating);
   if (!isFinite(delivery) || delivery < 1 || delivery > 10) {
-    return "Facilitator delivery rating must be between 1 and 10.";
+    return "Missing or invalid required response: deliveryRating";
   }
 
-  var engagement = Number(payload.facilitatorEngagementRating);
+  var engagement = Number(payload.engagementRating);
   if (!isFinite(engagement) || engagement < 1 || engagement > 10) {
-    return "Facilitator engagement rating must be between 1 and 10.";
+    return "Missing or invalid required response: engagementRating";
   }
 
   if (allowedTriState.indexOf(payload.learningConfidence) === -1) {
-    return "Invalid learning confidence response.";
+    return "Missing or invalid required response: learningConfidence";
   }
 
-  if (allowedTriState.indexOf(payload.learningApplication) === -1) {
-    return "Invalid learning application response.";
+  if (allowedTriState.indexOf(payload.applicationOfLearning) === -1) {
+    return "Missing or invalid required response: applicationOfLearning";
   }
 
   if (!payload.honestFeedback || !String(payload.honestFeedback).trim()) {
-    return "Honest feedback is required.";
+    return "Missing required response: honestFeedback";
   }
 
   if (!payload.suggestedImprovements || !String(payload.suggestedImprovements).trim()) {
-    return "Suggested improvements are required.";
+    return "Missing required response: suggestedImprovements";
   }
 
   var email = payload.studentEmail ? String(payload.studentEmail).trim() : "";
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return "A valid student email address is required.";
+    return "Missing or invalid required response: studentEmail";
   }
 
   return null;
 }
 
-function buildIframeResponse(requestId, status, message) {
+function buildIframeResponse(requestId, ok, message) {
   var result = {
-    source: RESPONSE_SOURCE_ID,
+    type: "feedback-submit",
     requestId: requestId || "",
-    status: status,
+    ok: Boolean(ok),
     message: message
   };
 
@@ -235,17 +226,18 @@ function buildIframeResponse(requestId, status, message) {
     "<body>",
     "<script>",
     "(function () {",
-    "  var data = " + serialized + ";",
+    "  var result = " + serialized + ";",
     "  try {",
     "    var target = window.parent;",
     "    while (target) {",
-    "      target.postMessage(data, '*');",
+    "      target.postMessage(result, '*');",
     "      if (target === window.top) break;",
     "      target = target.parent;",
     "    }",
     "  } catch (e) {}",
     "})();",
     "</script>",
+    "<p>" + (ok ? "Submission succeeded." : "Submission failed: " + String(message).replace(/</g, "&lt;")) + "</p>",
     "</body>",
     "</html>"
   ].join("\n");
