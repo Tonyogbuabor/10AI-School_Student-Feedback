@@ -1,0 +1,8 @@
+{
+  "name": "10AI School Student Feedback System",
+  "description": "Official student feedback portal for 10AI School classes with automated facilitator token routing and Google Apps Script integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
