@@ -33,6 +33,11 @@ function isAllowedResponseOrigin(origin: string, endpointUrl: string): boolean {
   if (!origin) {
     return false;
   }
+  // Sandboxed inner frames inside Google Apps Script can report serialized "null" origin;
+  // caller also verifies event.source belongs to the submission iframe tree.
+  if (origin === "null") {
+    return true;
+  }
   try {
     const originHost = new URL(origin).hostname.toLowerCase();
     const endpointHost = new URL(endpointUrl).hostname.toLowerCase();
@@ -50,6 +55,32 @@ function isAllowedResponseOrigin(origin: string, endpointUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+function isDescendantWindow(
+  target: MessageEventSource,
+  parentWin: Window,
+  maxDepth: number
+): boolean {
+  if (maxDepth <= 0) {
+    return false;
+  }
+  try {
+    const count = parentWin.length;
+    for (let i = 0; i < count; i += 1) {
+      const child = parentWin[i];
+      if (!child) continue;
+      if (child === target) {
+        return true;
+      }
+      if (isDescendantWindow(target, child, maxDepth - 1)) {
+        return true;
+      }
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 /**
@@ -79,9 +110,9 @@ function isEventFromSubmissionIframe(
       current = current.parent;
     }
   } catch {
-    return false;
+    // Fallback to downward traversal below
   }
-  return false;
+  return isDescendantWindow(source, iframeWindow, 4);
 }
 
 export function generateRequestId(): string {
